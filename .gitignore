@@ -1,0 +1,28 @@
+# ---- 개인·연구실 정보 (공개 금지) ----
+대학원진학_전략_로드맵.md
+lab/
+private/
+CLAUDE.md
+
+# ---- 논문 원문·세미나 자료 (저작권·연구실 내부 자료) ----
+논문/
+세미나 자료/
+연구 선행논문/
+*.pdf
+*.pptx
+
+# ---- 외부 도구 ----
+RemoteUsage-*/
+
+# ---- 환경 ----
+.venv/
+__pycache__/
+*.pyc
+.claude/
+
+# ---- 실험 산출물 (다시 학습하면 생김) ----
+# 그래프(png)와 요약(json)은 올리고, 모델·로그는 제외
+experiments/**/runs/
+experiments/**/runs_*/
+experiments/**/log_*.txt
+*.zip

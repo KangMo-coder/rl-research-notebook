@@ -1,0 +1,8 @@
+# 로컬 PC(Windows, Python 3.10.3) 실습 환경
+# torch는 CPU 버전: pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch==2.14.1
+stable-baselines3==2.9.2
+# Python 3.10.3의 typing 버그 때문에 gymnasium 1.4.0은 import 오류가 남 → 1.0.0으로 고정
+gymnasium==1.0.0
+matplotlib
+pandas
