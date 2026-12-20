@@ -13,6 +13,7 @@
 | [01](experiments/01_ppo_cartpole/README.md) | PPO 기초 (CartPole) | PPO는 어떻게 배우고, clip_range는 학습을 어떻게 바꾸나? | clip 0.05는 느리지만 매끄럽고, 0.5는 초반에 빠르지만 불안정. 0.2가 균형 |
 | [01-b](experiments/01_ppo_cartpole/README.md) | 관측 가림 강건성 | 학습된 정책은 어떤 센서가 고장 나면 가장 크게 무너지나? | 카트 위치를 가리면 영향 없음, **막대 각속도를 가리면 500점 → 10점** |
 | [02](experiments/02_pomdp_framestack/README.md) | 부분 관측 (POMDP) | 각속도 센서 없이 최근 관측을 쌓아 주면 다시 배울 수 있나? | 쌓지 않으면 365점, **4개 쌓으면 500점** (대신 학습이 4~5배 느림) |
+| [03](experiments/03_pendulum_ppo_vs_sac/README.md) | PPO vs SAC (Pendulum, 연속 행동) | off-policy는 정말 적은 스텝으로 배우나? PPO의 실패는 알고리즘 탓인가 설정 탓인가? | SAC는 **5천 스텝**, 튜닝 PPO는 3만 9천 스텝. 기본값 PPO는 실패. 단, 실제 학습 시간은 SAC가 10배 이상 김 |
 
 <p align="center">
   <img src="experiments/01_ppo_cartpole/robustness_mask_trace.png" width="48%">
