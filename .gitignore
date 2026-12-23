@@ -26,3 +26,4 @@ experiments/**/runs/
 experiments/**/runs_*/
 experiments/**/log_*.txt
 *.zip
+experiments/**/runs_*.txt
