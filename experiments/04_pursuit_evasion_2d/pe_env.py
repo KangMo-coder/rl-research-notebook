@@ -52,6 +52,8 @@ class PursuitEvasion2D(gym.Env):
         n_rays: int = 16,
         ray_max: float = 3.0,
         max_steps: int = 300,
+        wind: float = 0.0,                   # 회피자를 미는 외란의 세기 (축별 표준편차, evader_speed 대비 비율)
+        wind_corr: float = 0.9,              # 외란의 스텝 간 상관 (0이면 매 스텝 독립)
     ):
         super().__init__()
         self.size = size
@@ -65,6 +67,7 @@ class PursuitEvasion2D(gym.Env):
         self.n_rays = n_rays
         self.ray_max = ray_max
         self.max_steps = max_steps
+        self.wind, self.wind_corr = wind, wind_corr
 
         angles = np.linspace(0, 2 * np.pi, n_rays, endpoint=False)
         self.ray_dirs = np.stack([np.cos(angles), np.sin(angles)], axis=1)
@@ -210,6 +213,10 @@ class PursuitEvasion2D(gym.Env):
         self.p_e, self.goal, self.p_p = self._sample_world()
         self.vel_e = np.zeros(2)
         self.vel_p = np.zeros(2)
+        if self.wind > 0:
+            # 맵 난수와 분리한다 → 같은 시드면 정책과 세기가 달라도 같은 맵, 같은 모양의 바람
+            self.wind_rng = np.random.default_rng(None if seed is None else [seed, 1])
+            self.w = self.wind_rng.standard_normal(2)
         self.v_p = self.v_e * self.np_random.uniform(*self.speed_ratio)
         # 처음에는 추격자가 회피자 시작 위치를 안다고 둔다
         self.last_seen = self.p_e.copy()
@@ -249,7 +256,11 @@ class PursuitEvasion2D(gym.Env):
         n = np.linalg.norm(a)
         if n > 1.0:
             a = a / n
-        new_p = np.clip(self.p_e + a * self.v_e, 0.0, self.size)
+        move = a * self.v_e
+        if self.wind > 0:
+            move = move + self.wind * self.v_e * self.w
+            self.w = self.wind_corr * self.w + np.sqrt(1 - self.wind_corr**2) * self.wind_rng.standard_normal(2)
+        new_p = np.clip(self.p_e + move, 0.0, self.size)
         self.vel_e = new_p - self.p_e
         self.p_e = new_p
 

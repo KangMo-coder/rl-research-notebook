@@ -24,8 +24,8 @@ HERE = Path(__file__).resolve().parent
 SEED0 = 100_000  # train.py의 evaluate와 같은 평가 맵
 
 
-def rollout(act, seed):
-    env = PursuitEvasion2D()
+def rollout(act, seed, **env_kw):
+    env = PursuitEvasion2D(**env_kw)
     obs, info = env.reset(seed=seed)
     tr = {"e": [env.p_e.copy()], "p": [env.p_p.copy()], "los": [env.los],
           "obs": (env.obs_c.copy(), env.obs_r.copy()), "goal": env.goal.copy(), "seed": seed}
