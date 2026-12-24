@@ -58,6 +58,7 @@ if __name__ == "__main__":
     ap.add_argument("--ratio", type=float, nargs=2, default=[1.2, 1.5])
     ap.add_argument("--budget", type=float, default=None, help="에피소드 안전 비용 예산 B (없으면 제약 없는 PPO)")
     ap.add_argument("--lambda-lr", type=float, default=1.0)
+    ap.add_argument("--wind", type=float, nargs=2, default=None, help="학습 중 바람 세기 범위 (에피소드마다 무작위)")
     ap.add_argument("--out", default="runs/ppo")
     args = ap.parse_args()
 
@@ -67,7 +68,7 @@ if __name__ == "__main__":
 
     env = make_vec_env(
         PursuitEvasion2D, n_envs=args.n_envs, seed=args.seed,
-        env_kwargs={"speed_ratio": ratio},
+        env_kwargs={"speed_ratio": ratio, **({"wind": tuple(args.wind)} if args.wind else {})},
         monitor_dir=str(out),
         monitor_kwargs={"info_keywords": ("outcome", "ep_cost", "ep_los_frac")},
     )
@@ -84,8 +85,8 @@ if __name__ == "__main__":
     wall = time.time() - t0
     model.save(out / "model")
 
-    result = evaluate(model, ratio=ratio)
-    result.update(seed=args.seed, timesteps=args.timesteps, ratio=ratio, budget=args.budget, lambda_lr=args.lambda_lr if args.budget is not None else None,
+    result = evaluate(model, ratio=ratio)  # 바람 없이 평가 (바람 속 평가는 eval_wind.py)
+    result.update(train_wind=args.wind, seed=args.seed, timesteps=args.timesteps, ratio=ratio, budget=args.budget, lambda_lr=args.lambda_lr if args.budget is not None else None,
                   wall_sec=round(wall))
     (out / "result.json").write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(result, ensure_ascii=False))

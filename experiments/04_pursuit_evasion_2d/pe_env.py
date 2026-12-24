@@ -52,7 +52,8 @@ class PursuitEvasion2D(gym.Env):
         n_rays: int = 16,
         ray_max: float = 3.0,
         max_steps: int = 300,
-        wind: float = 0.0,                   # 회피자를 미는 외란의 세기 (축별 표준편차, evader_speed 대비 비율)
+        wind: float | tuple[float, float] = 0.0,  # 회피자를 미는 외란의 세기 (축별 표준편차, evader_speed 대비 비율).
+                                             # (lo, hi)를 주면 에피소드마다 그 범위에서 무작위로 뽑는다
         wind_corr: float = 0.9,              # 외란의 스텝 간 상관 (0이면 매 스텝 독립)
     ):
         super().__init__()
@@ -67,7 +68,10 @@ class PursuitEvasion2D(gym.Env):
         self.n_rays = n_rays
         self.ray_max = ray_max
         self.max_steps = max_steps
-        self.wind, self.wind_corr = wind, wind_corr
+        self.wind_range = tuple(wind) if np.ndim(wind) else None
+        self.wind = self.wind_range[1] if self.wind_range else wind
+        self.wind_corr = wind_corr
+        self.wind_rng = None
 
         angles = np.linspace(0, 2 * np.pi, n_rays, endpoint=False)
         self.ray_dirs = np.stack([np.cos(angles), np.sin(angles)], axis=1)
@@ -213,10 +217,14 @@ class PursuitEvasion2D(gym.Env):
         self.p_e, self.goal, self.p_p = self._sample_world()
         self.vel_e = np.zeros(2)
         self.vel_p = np.zeros(2)
-        if self.wind > 0:
+        if self.wind_range or self.wind > 0:
             # 맵 난수와 분리한다 → 같은 시드면 정책과 세기가 달라도 같은 맵, 같은 모양의 바람
-            self.wind_rng = np.random.default_rng(None if seed is None else [seed, 1])
+            # 시드 없이 reset하면(학습 중) 난수를 이어서 쓴다 → 첫 reset의 시드만으로 학습 전체가 재현된다
+            if seed is not None or self.wind_rng is None:
+                self.wind_rng = np.random.default_rng(None if seed is None else [seed, 1])
             self.w = self.wind_rng.standard_normal(2)
+            if self.wind_range:
+                self.wind = self.wind_rng.uniform(*self.wind_range)
         self.v_p = self.v_e * self.np_random.uniform(*self.speed_ratio)
         # 처음에는 추격자가 회피자 시작 위치를 안다고 둔다
         self.last_seen = self.p_e.copy()

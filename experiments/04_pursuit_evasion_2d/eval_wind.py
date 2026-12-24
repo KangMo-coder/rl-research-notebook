@@ -1,9 +1,11 @@
-"""움직임 오차(바람)가 있을 때 예산별 정책 비교. 새 학습 없이 평가만 한다. 결과: figures/wind_eval.json
+"""움직임 오차(바람)가 있을 때 예산별 정책 비교. 새 학습 없이 평가만 한다.
 
 바람은 AR(1) 외란으로 회피자 위치에만 더한다. 같은 맵에서는 모든 정책이 같은 바람을 맞는다.
-정책은 바람 없이 학습했고 바람 값을 관측하지 못한다 (자기 속도에는 바람이 섞여 보인다).
+정책은 바람 값을 관측하지 못한다 (자기 속도에는 바람이 섞여 보인다).
 
-실행: python eval_wind.py --episodes 600   (끝난 조건은 runs/wind에서 이어받는다)
+실행 (끝난 조건은 runs/wind에서 이어받는다):
+  python eval_wind.py             바람 없이 학습한 정책 → figures/wind_eval.json
+  python eval_wind.py --trained   바람 속에서 학습한 정책 (runs/wind_*) → figures/windtrain_eval.json
 """
 import argparse
 import json
@@ -20,15 +22,15 @@ WINDS = [0.0, 0.1, 0.2, 0.3, 0.5]
 
 
 def job(a):
-    b, k, w, corr, n = a
-    f = HERE / "runs" / "wind" / f"{b}_s{k}_w{w}_c{corr}_n{n}.json"
+    b, k, w, corr, n, trained = a
+    f = HERE / "runs" / "wind" / f"{'wt_' if trained else ''}{b}_s{k}_w{w}_c{corr}_n{n}.json"
     if f.exists():
         return json.loads(f.read_text(encoding="utf-8"))
     torch.set_num_threads(1)
     if b == "APF":
         act = lambda env, obs: policy("apf", env, None)
     else:
-        model = PPO.load(HERE / "runs" / RUNS[b] / f"seed{k}" / "model", device="cpu")
+        model = PPO.load(HERE / "runs" / (("wind_" if trained else "") + RUNS[b]) / f"seed{k}" / "model", device="cpu")
         act = lambda env, obs: model.predict(obs, deterministic=True)[0]
     trs = [rollout(act, s, wind=w, wind_corr=corr) for s in range(SEED0, SEED0 + n)]
     r = {o: sum(t["outcome"] == o for t in trs) / n for o in ("goal", "capture", "collision", "timeout")}
@@ -41,14 +43,19 @@ def job(a):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--episodes", type=int, default=600)
-    n = ap.parse_args().episodes
+    ap.add_argument("--trained", action="store_true")
+    args = ap.parse_args()
+    n, t = args.episodes, args.trained
     (HERE / "runs" / "wind").mkdir(parents=True, exist_ok=True)
-    jobs = [(b, k, w, 0.9, n) for w in WINDS for b in RUNS for k in range(5)]
-    jobs += [("APF", 0, w, 0.9, n) for w in WINDS]
-    jobs += [(b, k, 0.5, 0.0, n) for b in ("없음", "0.1") for k in range(5)]   # 매 스텝 독립인 잡음과 비교
+    jobs = [(b, k, w, 0.9, n, t) for w in WINDS for b in RUNS for k in range(5)]
+    if not t:
+        jobs += [("APF", 0, w, 0.9, n, t) for w in WINDS]
+        jobs += [(b, k, 0.5, 0.0, n, t) for b in ("없음", "0.1") for k in range(5)]   # 매 스텝 독립인 잡음과 비교
     with Pool(12) as pool:
         R = pool.map(job, jobs, chunksize=1)
-    if n >= 600:
+    if n >= 600 and t:
+        (HERE / "figures" / "windtrain_eval.json").write_text(json.dumps(R, ensure_ascii=False, indent=1), encoding="utf-8")
+    elif n >= 600:
         old = json.loads((HERE / "figures" / "budget_eval.json").read_text(encoding="utf-8"))
         for o in old:
             r = next(r for r in R if (r["budget"], r["seed"], r["wind"]) == (o["budget"], o["seed"], 0.0))

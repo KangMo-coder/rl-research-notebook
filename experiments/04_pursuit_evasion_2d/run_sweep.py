@@ -3,9 +3,11 @@
 이미 result.json이 있는 학습은 건너뛰므로, 중간에 끊기면 같은 명령을 다시 실행하면 된다
 (돌던 중이던 학습만 처음부터 다시 한다).
 
-실행: python run_sweep.py
+실행: python run_sweep.py          (바람 없이 학습)
+      python run_sweep.py --wind   (에피소드마다 바람 0~50%에서 무작위. runs/wind_* 에 저장)
 """
 
+import argparse
 import os
 import shutil
 import subprocess
@@ -20,9 +22,13 @@ STEPS, LAMBDA_LR, PARALLEL = 2_000_000, 5, 5
 
 
 def job(cfg):
-    seed, b = cfg
+    seed, b, wind = cfg
     run = "runs/ppo_2m" if b is None else f"runs/lag_B{b}"
+    if wind:
+        run = run.replace("runs/", "runs/wind_")
     extra = [] if b is None else ["--budget", b, "--lambda-lr", str(LAMBDA_LR)]
+    if wind:
+        extra += ["--wind", "0", "0.5"]
     d = HERE / run / f"seed{seed}"
     if (d / "result.json").exists():
         return f"B={b} seed={seed} 건너뜀 (이미 완료)"
@@ -38,7 +44,10 @@ def job(cfg):
 
 
 if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--wind", action="store_true")
+    wind = ap.parse_args().wind
     # 시드 0의 네 조건부터 끝나도록 순서를 잡는다
     with ThreadPoolExecutor(PARALLEL) as pool:
-        for msg in pool.map(job, [(s, b) for s in SEEDS for b in BUDGETS]):
+        for msg in pool.map(job, [(s, b, wind) for s in SEEDS for b in BUDGETS]):
             print(msg, flush=True)
