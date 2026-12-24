@@ -38,7 +38,7 @@ if __name__ == "__main__":
     ap.add_argument("--episodes", type=int, default=600)
     n = ap.parse_args().episodes
     with Pool(12) as pool:
-        res = pool.map(job, [(b, k, n) for b in RUNS for k in range(3)], chunksize=1)
+        res = pool.map(job, [(b, k, n) for b in RUNS for k in range(5)], chunksize=1)
     (HERE / "figures" / "budget_eval.json").write_text(json.dumps(res, ensure_ascii=False), encoding="utf-8")
     keys = ["goal", "capture", "collision", "timeout", "cost", "cost_step", "length", "los", "los_pooled", "los_first25", "los_goal", "clear_goal", "len_goal"]
     for b in RUNS:

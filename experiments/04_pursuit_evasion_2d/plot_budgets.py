@@ -1,6 +1,6 @@
 """예산별 비교 그림. compare_budgets.py를 먼저 실행해야 한다.
 
-figures/budget_metrics.png : 지표별 시드 3개(점)와 평균(선)
+figures/budget_metrics.png : 지표별 시드 5개(점)와 평균(선)
 figures/budget_paths.png   : 네 정책(시드 0)이 모두 성공한 첫 3개 맵에서의 경로 (성공한 맵만 골랐으므로 대표 표본은 아니다)
 """
 import json
@@ -22,7 +22,7 @@ if __name__ == "__main__":
     fig, axes = plt.subplots(1, 5, figsize=(17, 3.8))
     for ax, (k, title) in zip(axes, [("cost", "에피소드 안전 비용"), ("los", "노출 비율"), ("goal", "목표 도달률"),
                                      ("capture", "포획률"), ("collision", "충돌률")]):
-        for s in range(3):
+        for s in range(5):
             ax.plot(range(4), [next(r[k] for r in res if r["budget"] == b and r["seed"] == s) for b in bs],
                     "o", color="tab:blue", alpha=0.45, label="시드별" if s == 0 else None)
         ax.plot(range(4), [np.mean([r[k] for r in res if r["budget"] == b]) for b in bs], "-", color="tab:blue", lw=2, label="평균")
