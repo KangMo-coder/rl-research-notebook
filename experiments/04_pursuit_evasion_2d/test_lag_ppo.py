@@ -5,6 +5,7 @@
 3) λ는 비용이 예산보다 작으면 0에 머문다
 4) 비용 advantage가 직접 계산한 GAE와 같다 (에피소드 경계 포함)
 5) 저장한 모델을 PPO.load로 읽어 같은 행동을 낸다
+6) 이어서 학습: λ와 정책을 이어받고, warmup 동안은 비용 critic만 바뀐다
 """
 import tempfile
 from pathlib import Path
@@ -65,3 +66,13 @@ if __name__ == "__main__":
     obs = np.random.default_rng(0).normal(size=(5, 27)).astype(np.float32)
     assert np.array_equal(PPO.load(p, device="cpu").predict(obs, deterministic=True)[0], tight.predict(obs, deterministic=True)[0])
     print("5) 저장/불러오기 통과")
+
+    r = LagrangianPPO.load(p, env=env(), device="cpu")
+    assert r.lam == tight.lam and r.budget == 0.0 and same(r, tight)
+    before = r.cost_critic[0].weight.clone()
+    r.warmup = 2
+    r.learn(256 * 4 * 2)
+    assert r.warmup == 0 and r.lam == tight.lam and same(r, tight) and not th.equal(before, r.cost_critic[0].weight)
+    r.learn(256 * 4)
+    assert r.lam > tight.lam and not same(r, tight)
+    print("6) 이어서 학습 통과")

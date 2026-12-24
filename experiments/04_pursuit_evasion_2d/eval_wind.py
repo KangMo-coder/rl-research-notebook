@@ -6,6 +6,7 @@
 실행 (끝난 조건은 runs/wind에서 이어받는다):
   python eval_wind.py             바람 없이 학습한 정책 → figures/wind_eval.json
   python eval_wind.py --trained   바람 속에서 학습한 정책 (runs/wind_*) → figures/windtrain_eval.json
+  python eval_wind.py --finetune  바람 없이 학습한 뒤 100만 스텝 이어 학습한 정책 (runs/ft_*) → figures/finetune_eval.json
 """
 import argparse
 import json
@@ -19,22 +20,24 @@ from sanity import policy
 from stable_baselines3 import PPO
 
 WINDS = [0.0, 0.1, 0.2, 0.3, 0.5]
+# 학습 방식별 (캐시 이름 앞, 폴더 이름 앞)
+TRAIN = {"calm": ("", ""), "wind": ("wt_", "wind_"), "ft_calm": ("fc_", "ft_calm_"), "ft_wind": ("fw_", "ft_wind_")}
 
 
 def job(a):
     b, k, w, corr, n, trained = a
-    f = HERE / "runs" / "wind" / f"{'wt_' if trained else ''}{b}_s{k}_w{w}_c{corr}_n{n}.json"
+    f = HERE / "runs" / "wind" / f"{TRAIN[trained][0]}{b}_s{k}_w{w}_c{corr}_n{n}.json"
     if f.exists():
         return json.loads(f.read_text(encoding="utf-8"))
     torch.set_num_threads(1)
     if b == "APF":
         act = lambda env, obs: policy("apf", env, None)
     else:
-        model = PPO.load(HERE / "runs" / (("wind_" if trained else "") + RUNS[b]) / f"seed{k}" / "model", device="cpu")
+        model = PPO.load(HERE / "runs" / (TRAIN[trained][1] + RUNS[b]) / f"seed{k}" / "model", device="cpu")
         act = lambda env, obs: model.predict(obs, deterministic=True)[0]
     trs = [rollout(act, s, wind=w, wind_corr=corr) for s in range(SEED0, SEED0 + n)]
     r = {o: sum(t["outcome"] == o for t in trs) / n for o in ("goal", "capture", "collision", "timeout")}
-    r.update(budget=b, seed=k, wind=w, corr=corr, cost=float(np.mean([t["cost"] for t in trs])),
+    r.update(budget=b, seed=k, train=trained, wind=w, corr=corr, cost=float(np.mean([t["cost"] for t in trs])),
              los=float(np.mean([t["los_frac"] for t in trs])), length=float(np.mean([t["length"] for t in trs])))
     f.write_text(json.dumps(r, ensure_ascii=False), encoding="utf-8")
     return r
@@ -44,17 +47,20 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--episodes", type=int, default=600)
     ap.add_argument("--trained", action="store_true")
+    ap.add_argument("--finetune", action="store_true")
     args = ap.parse_args()
-    n, t = args.episodes, args.trained
+    n, t = args.episodes, "wind" if args.trained else "calm"
     (HERE / "runs" / "wind").mkdir(parents=True, exist_ok=True)
     jobs = [(b, k, w, 0.9, n, t) for w in WINDS for b in RUNS for k in range(5)]
-    if not t:
+    if args.finetune:
+        jobs = [(b, k, w, 0.9, n, t) for w in WINDS for t in ("ft_calm", "ft_wind") for b in ("없음", "0.4") for k in range(5)]
+    elif t == "calm":
         jobs += [("APF", 0, w, 0.9, n, t) for w in WINDS]
         jobs += [(b, k, 0.5, 0.0, n, t) for b in ("없음", "0.1") for k in range(5)]   # 매 스텝 독립인 잡음과 비교
     with Pool(12) as pool:
         R = pool.map(job, jobs, chunksize=1)
-    if n >= 600 and t:
-        (HERE / "figures" / "windtrain_eval.json").write_text(json.dumps(R, ensure_ascii=False, indent=1), encoding="utf-8")
+    if n >= 600 and (args.finetune or args.trained):
+        (HERE / "figures" / ("finetune_eval.json" if args.finetune else "windtrain_eval.json")).write_text(json.dumps(R, ensure_ascii=False, indent=1), encoding="utf-8")
     elif n >= 600:
         old = json.loads((HERE / "figures" / "budget_eval.json").read_text(encoding="utf-8"))
         for o in old:

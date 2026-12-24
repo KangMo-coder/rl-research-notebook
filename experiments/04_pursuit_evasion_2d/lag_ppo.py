@@ -32,6 +32,7 @@ class LagrangianPPO(PPO):
         self.cost_lr, self.cost_epochs = cost_lr, cost_epochs
         self.lam = 0.0
         self.log_path = str(log_path) if log_path else None
+        self.warmup = 0  # 이 횟수만큼의 롤아웃에서는 비용 critic만 학습하고 정책과 λ는 그대로 둔다 (이어서 학습할 때)
         self._costs, self._finished = [], []
         super().__init__(*args, **kwargs)
 
@@ -81,13 +82,19 @@ class LagrangianPPO(PPO):
         # --- λ 갱신 ---
         ep_cost = float(np.mean(self._finished)) if self._finished else float("nan")
         if self.budget is not None:
-            if self._finished:
+            if self._finished and self.warmup == 0:
                 self.lam = float(np.clip(self.lam + self.lambda_lr * (ep_cost - self.budget), 0.0, self.lambda_max))
             rollout_buffer.advantages = rollout_buffer.advantages - self.lam * b.advantages
             # returns(보상 critic의 학습 목표)는 이미 계산되어 있어 바뀌지 않는다
         self._fit_cost_critic(rollout_buffer.observations, b.returns)
         self._log(ep_cost)
         return True
+
+    def train(self):
+        if self.warmup > 0:
+            self.warmup -= 1
+            return
+        super().train()
 
     def _fit_cost_critic(self, obs, returns):
         x = th.as_tensor(obs.reshape(-1, obs.shape[-1]), dtype=th.float32)

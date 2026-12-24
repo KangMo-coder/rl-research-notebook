@@ -9,6 +9,7 @@
 실행 예
     python train.py --seed 0 --timesteps 500000
     python train.py --seed 0 --timesteps 2000000 --budget 0.4 --out runs/lag_B0.4   # 안전 예산 제약
+    python train.py --seed 0 --timesteps 1000000 --init runs/ppo_2m --wind 0 0.5 --out runs/ft_wind_ppo_2m   # 이어서 학습
 """
 
 import argparse
@@ -25,6 +26,7 @@ from lag_ppo import LagrangianPPO
 from pe_env import PursuitEvasion2D
 
 HERE = Path(__file__).resolve().parent
+WARMUP = 10  # 이어서 학습할 때 비용 critic을 먼저 맞추는 롤아웃 수 (저장된 모델에는 비용 critic이 없다)
 
 
 def evaluate(model, episodes=200, seed0=100_000, ratio=(1.2, 1.5)):
@@ -59,6 +61,7 @@ if __name__ == "__main__":
     ap.add_argument("--budget", type=float, default=None, help="에피소드 안전 비용 예산 B (없으면 제약 없는 PPO)")
     ap.add_argument("--lambda-lr", type=float, default=1.0)
     ap.add_argument("--wind", type=float, nargs=2, default=None, help="학습 중 바람 세기 범위 (에피소드마다 무작위)")
+    ap.add_argument("--init", default=None, help="이어받을 학습 폴더 (같은 시드의 모델, 최적화 상태, λ를 이어받는다)")
     ap.add_argument("--out", default="runs/ppo")
     args = ap.parse_args()
 
@@ -67,13 +70,26 @@ if __name__ == "__main__":
     out.mkdir(parents=True, exist_ok=True)
 
     env = make_vec_env(
-        PursuitEvasion2D, n_envs=args.n_envs, seed=args.seed,
+        PursuitEvasion2D, n_envs=args.n_envs, seed=args.seed + (1000 if args.init else 0),  # 이어서 학습할 때는 새 맵
         env_kwargs={"speed_ratio": ratio, **({"wind": tuple(args.wind)} if args.wind else {})},
         monitor_dir=str(out),
         monitor_kwargs={"info_keywords": ("outcome", "ep_cost", "ep_los_frac")},
     )
     kw = dict(seed=args.seed, n_steps=1024, batch_size=256, ent_coef=0.0, device="cpu", verbose=0)
-    if args.budget is None:
+    steps = args.timesteps
+    if args.init:
+        src = HERE / args.init / f"seed{args.seed}" / "model"
+        if args.budget is None:
+            model = PPO.load(src, env=env, device="cpu")
+        else:
+            log = out / "lambda.csv"
+            log.unlink(missing_ok=True)
+            model = LagrangianPPO.load(src, env=env, device="cpu")
+            assert model.budget == args.budget and model.lambda_lr == args.lambda_lr, "이어받을 모델과 예산 설정이 다르다"
+            model.log_path, model.warmup = str(log), WARMUP
+            steps += WARMUP * model.n_steps * args.n_envs  # 정책이 학습하는 양은 예산 없는 쪽과 같게
+        model.set_random_seed(args.seed + 1000)
+    elif args.budget is None:
         model = PPO("MlpPolicy", env, **kw)
     else:
         log = out / "lambda.csv"
@@ -81,12 +97,12 @@ if __name__ == "__main__":
         model = LagrangianPPO("MlpPolicy", env, budget=args.budget, lambda_lr=args.lambda_lr, log_path=log, **kw)
 
     t0 = time.time()
-    model.learn(total_timesteps=args.timesteps)
+    model.learn(total_timesteps=steps)
     wall = time.time() - t0
     model.save(out / "model")
 
     result = evaluate(model, ratio=ratio)  # 바람 없이 평가 (바람 속 평가는 eval_wind.py)
-    result.update(train_wind=args.wind, seed=args.seed, timesteps=args.timesteps, ratio=ratio, budget=args.budget, lambda_lr=args.lambda_lr if args.budget is not None else None,
+    result.update(train_wind=args.wind, init=args.init, seed=args.seed, timesteps=args.timesteps, ratio=ratio, budget=args.budget, lambda_lr=args.lambda_lr if args.budget is not None else None,
                   wall_sec=round(wall))
     (out / "result.json").write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(result, ensure_ascii=False))
