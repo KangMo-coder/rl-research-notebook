@@ -55,6 +55,8 @@ class PursuitEvasion2D(gym.Env):
         wind: float | tuple[float, float] = 0.0,  # 회피자를 미는 외란의 세기 (축별 표준편차, evader_speed 대비 비율).
                                              # (lo, hi)를 주면 에피소드마다 그 범위에서 무작위로 뽑는다
         wind_corr: float = 0.9,              # 외란의 스텝 간 상관 (0이면 매 스텝 독립)
+        occlusion: bool = True,              # False면 장애물이 추격자의 시야를 가리지 않는다 (정의서 Phase 3).
+                                             # 장애물에 부딪히는 것과 추격자의 우회는 그대로다
     ):
         super().__init__()
         self.size = size
@@ -72,6 +74,7 @@ class PursuitEvasion2D(gym.Env):
         self.wind = self.wind_range[1] if self.wind_range else wind
         self.wind_corr = wind_corr
         self.wind_rng = None
+        self.occlusion = occlusion
 
         angles = np.linspace(0, 2 * np.pi, n_rays, endpoint=False)
         self.ray_dirs = np.stack([np.cos(angles), np.sin(angles)], axis=1)
@@ -233,9 +236,14 @@ class PursuitEvasion2D(gym.Env):
         self.t = 0
         self.ep_cost = 0.0        # 에피소드 누적 안전 비용 (CMDP 제약의 대상)
         self.ep_los = 0           # 시야선이 열려 있던 스텝 수 (노출 시간)
-        self.los = self.line_of_sight(self.p_p, self.p_e)
+        self.ep_open = 0          # 추격자와의 직선이 장애물에 막히지 않은 스텝 수 (occlusion=True면 ep_los와 같다)
+        self._update_los()
         self.prev_goal_dist = float(np.linalg.norm(self.goal - self.p_e))
         return self._obs(), self._info(cost=0.0, outcome=None)
+
+    def _update_los(self):
+        self.open = self.line_of_sight(self.p_p, self.p_e)   # 직선이 장애물에 막히지 않았는가 (기하)
+        self.los = self.open or not self.occlusion           # 추격자가 회피자를 보는가
 
     def _pursuer_step(self):
         if self.los:
@@ -274,12 +282,13 @@ class PursuitEvasion2D(gym.Env):
 
         self._pursuer_step()
         self.t += 1
-        self.los = self.line_of_sight(self.p_p, self.p_e)
+        self._update_los()
 
         clear = self.clearance(self.p_e)
         cost = max(0.0, self.d_min - clear) ** 2
         self.ep_cost += cost
         self.ep_los += int(self.los)
+        self.ep_open += int(self.open)
         goal_dist = float(np.linalg.norm(self.goal - self.p_e))
         reward = (self.prev_goal_dist - goal_dist) - 0.01   # 목표에 가까워진 만큼 + 시간 벌점
         self.prev_goal_dist = goal_dist
@@ -317,4 +326,5 @@ class PursuitEvasion2D(gym.Env):
             "outcome": outcome,
             "ep_cost": self.ep_cost,
             "ep_los_frac": self.ep_los / max(self.t, 1),
+            "ep_open_frac": self.ep_open / max(self.t, 1),
         }

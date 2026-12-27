@@ -48,6 +48,13 @@ def unit_tests():
     assert env.clearance(np.array([5.5, 5.0])) < 0
     rays = env._rays(np.array([2.0, 5.0]))
     assert abs(rays[0] - 2.0) < 1e-6, rays[0]          # +x 방향 광선은 원 표면(4,5)까지 2
+    for occ in (True, False):  # 원 뒤에 숨은 회피자: 시야 차단을 끄면 추격자에게 보인다
+        e = PursuitEvasion2D(occlusion=occ)
+        e.reset(seed=0)
+        e.obs_c, e.obs_r = np.array([[5.0, 5.0]]), np.array([1.0])
+        e.p_e, e.p_p = np.array([2.0, 5.0]), np.array([8.0, 5.0])
+        e._update_los()
+        assert not e.open and e.los == (not occ)
     print("기하 단위 테스트 통과")
 
 

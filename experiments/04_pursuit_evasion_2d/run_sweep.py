@@ -7,6 +7,7 @@
       python run_sweep.py --wind   (에피소드마다 바람 0~50%에서 무작위. runs/wind_* 에 저장)
       python run_sweep.py --finetune   (바람 없이 학습한 예산 없음·0.4 정책을 이어받아 100만 스텝 더.
                                         바람 속에서 → runs/ft_wind_*, 비교군으로 바람 없이 → runs/ft_calm_*)
+      python run_sweep.py --no-occlusion   (장애물이 추격자의 시야를 가리지 않는 환경. 예산 없음·0.4·0.1 → runs/noocc_*)
 """
 
 import argparse
@@ -24,15 +25,19 @@ STEPS, FT_STEPS, LAMBDA_LR, PARALLEL = 2_000_000, 1_000_000, 5, 5
 
 
 def job(cfg):
-    seed, b, wind, ft = cfg
+    seed, b, wind, ft, noocc = cfg
     base = run = "runs/ppo_2m" if b is None else f"runs/lag_B{b}"
     if ft:
         run = run.replace("runs/", "runs/ft_wind_" if wind else "runs/ft_calm_")
     elif wind:
         run = run.replace("runs/", "runs/wind_")
+    if noocc:
+        run = run.replace("runs/", "runs/noocc_")
     extra = [] if b is None else ["--budget", b, "--lambda-lr", str(LAMBDA_LR)]
     if wind:
         extra += ["--wind", "0", "0.5"]
+    if noocc:
+        extra += ["--no-occlusion"]
     if ft:
         extra += ["--init", base]
     d = HERE / run / f"seed{seed}"
@@ -53,11 +58,14 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--wind", action="store_true")
     ap.add_argument("--finetune", action="store_true")
+    ap.add_argument("--no-occlusion", action="store_true")
     args = ap.parse_args()
-    if args.finetune:
-        jobs = [(s, b, w, True) for s in SEEDS for b in (None, "0.4") for w in (True, False)]
+    if args.no_occlusion:
+        jobs = [(s, b, False, False, True) for s in SEEDS for b in (None, "0.4", "0.1")]
+    elif args.finetune:
+        jobs = [(s, b, w, True, False) for s in SEEDS for b in (None, "0.4") for w in (True, False)]
     else:
-        jobs = [(s, b, args.wind, False) for s in SEEDS for b in BUDGETS]
+        jobs = [(s, b, args.wind, False, False) for s in SEEDS for b in BUDGETS]
     # 시드 0의 네 조건부터 끝나도록 순서를 잡는다
     with ThreadPoolExecutor(PARALLEL) as pool:
         for msg in pool.map(job, jobs):

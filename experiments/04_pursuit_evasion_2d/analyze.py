@@ -37,7 +37,7 @@ def rollout(act, seed, **env_kw):
         done = term or trunc
         min_clear = min(min_clear, info["clearance"])
         tr["e"].append(env.p_e.copy()); tr["p"].append(env.p_p.copy()); tr["los"].append(info["los"])
-    tr.update(outcome=info["outcome"], cost=info["ep_cost"], los_frac=info["ep_los_frac"],
+    tr.update(outcome=info["outcome"], cost=info["ep_cost"], los_frac=info["ep_los_frac"], open_frac=info["ep_open_frac"],
               length=env.t, modes=modes, min_clear=min_clear, ratio=env.v_p / env.v_e,
               relost=modes["extrapolate"] > 0)
     return tr
